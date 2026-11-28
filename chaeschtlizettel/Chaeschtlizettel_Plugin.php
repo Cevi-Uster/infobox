@@ -22,6 +22,7 @@
 
 include_once('Chaeschtlizettel_LifeCycle.php');
 include_once('Chaeschtlizettel_REST_Server.php');
+include_once('Chaeschtlizettel_CF7_Guard.php');
 
 
 class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
