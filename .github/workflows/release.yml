@@ -1,33 +1,44 @@
 name: Release
 
+# Every merge to master that touches the plugin creates a release.
+# The new version is stamped into the release zip only (no commit to master,
+# so branch protection stays intact). See .github/scripts/next-version.sh.
 on:
   push:
-    tags: ['v*']
+    branches: [master]
+    paths: ['chaeschtlizettel/**']
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check tag matches plugin version
-        run: |
-          VERSION=$(sed -n 's/^ *Version: *//p' chaeschtlizettel/chaeschtlizettel.php | head -1 | tr -d '\r ')
-          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match plugin version v$VERSION" >&2
-            exit 1
-          fi
+      - name: Determine version
+        id: version
+        run: echo "version=$(.github/scripts/next-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Build plugin zip
         run: |
-          zip -r chaeschtlizettel.zip chaeschtlizettel \
-            -x '*.DS_Store' '*.code-workspace' 'chaeschtlizettel/lib/plugin-update-checker/.git*'
-          unzip -l chaeschtlizettel.zip | tail -1
+          mkdir build
+          cp -R chaeschtlizettel build/chaeschtlizettel
+          sed -i "s/^\( *Version: *\).*/\1${{ steps.version.outputs.version }}/" build/chaeschtlizettel/chaeschtlizettel.php
+          grep -m1 'Version:' build/chaeschtlizettel/chaeschtlizettel.php
+          cd build
+          zip -r ../chaeschtlizettel.zip chaeschtlizettel -x '*.DS_Store' '*.code-workspace'
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" chaeschtlizettel.zip --generate-notes --title "$GITHUB_REF_NAME"
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" chaeschtlizettel.zip \
+            --target "$GITHUB_SHA" --title "v${{ steps.version.outputs.version }}" --generate-notes
