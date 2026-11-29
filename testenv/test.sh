@@ -1,23 +1,10 @@
 #!/bin/sh
 # Integrationstest gegen die laufende Testumgebung (siehe testenv/README.md).
 # Voraussetzung: `compose up -d` wurde ausgefuehrt. Wartet selbst auf das Setup.
-WP=${WP:-http://localhost:8088}
-MAIL=${MAIL:-http://localhost:8025}
+. "$(dirname "$0")/lib.sh"
 FORM=$WP/wp-json/contact-form-7/v1/contact-forms/1510/feedback
-fail=0
 
-ok()   { echo "ok   - $1"; }
-nok()  { echo "FAIL - $1"; fail=1; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1 (erwartet '$3', erhalten '$2')"; fi; }
-
-echo "Warte auf Setup ..."
-i=0
-until curl -sf "$WP/wp-json/chaeschtlizettel/v1/stufen" | grep -q jungschi@cevi-test.ch; do
-  i=$((i+1)); [ $i -gt 120 ] && { echo "Timeout beim Warten auf Setup"; exit 1; }
-  sleep 3
-done
-
-json() { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)"; }
+wait_ready
 
 check "REST: 3 Stufen" "$(curl -s $WP/wp-json/chaeschtlizettel/v1/stufen | json 'len(d)')" 3
 check "REST: Anlass enthaelt Stufen-Mail" "$(curl -s $WP/wp-json/chaeschtlizettel/v1/chaeschtlizettel/1 | json 'd["email"]')" biber@cevi-test.ch
