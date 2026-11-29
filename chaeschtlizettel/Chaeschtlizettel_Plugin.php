@@ -465,10 +465,23 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
                       'dashicons-calendar-alt');
     }
 
+    /**
+     * Old bookmarks pointed to plugins.php?page=<slug> (settings used to live under Plugins).
+     * Forward them to the top-level menu page.
+     */
+    public function redirectLegacySettingsUrl() {
+        global $pagenow;
+        if ($pagenow === 'plugins.php' && isset($_GET['page']) && $_GET['page'] === $this->getSettingsSlug()) {
+            wp_safe_redirect(admin_url('admin.php?page=' . $this->getSettingsSlug()));
+            exit;
+        }
+    }
+
     public function addActionsAndFilters() {
         // Add options administration page
         // http://plugin.michael-simpson.com/?page_id=47
         add_action('admin_menu', array(&$this, 'addSettingsSubMenuPage'));
+        add_action('admin_init', array(&$this, 'redirectLegacySettingsUrl'));
 
 
 

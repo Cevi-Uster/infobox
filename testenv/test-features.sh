@@ -195,6 +195,8 @@ lacks "Kein Untermenue unter Plugins" "$ADMINDASH" 'plugins.php?page=Chaeschtliz
 SETTINGS=$(curl -s -b "$ADMIN" "$WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings")
 contains "Settings-Seite ist erreichbar" "$SETTINGS" "Settings"
 
+check "Alte Lesezeichen-URL leitet auf das Hauptmenue weiter" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -b "$ADMIN" "$WP/wp-admin/plugins.php?page=Chaeschtlizettel_PluginSettings")" "302 $WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings"
+
 echo "== Aufraeumen =="
 B=$(jb '{"id":%s}' "$MID")
 check "Person entfernen" "$(rest "$ADMIN" "$AN" POST "$API/stufenmember/delete/" "$B")" 1; MID=""
