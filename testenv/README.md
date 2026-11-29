@@ -38,7 +38,7 @@ Gegen die laufende Umgebung (`podman compose -f testenv/compose.yaml up -d`):
 
 ```sh
 testenv/test.sh            # REST-Lesen + CF7-Guard (Mails via Mailpit-API)
-testenv/test-features.sh   # Stufen, Personen, Chäschtlizettel, Dashboard-Widgets
+testenv/test-features.sh   # Stufen, Personen, Chäschtlizettel, Dashboard-Widgets, Admin-Menü
 ```
 
 `test-features.sh` legt eigene Testdaten an (Stufe `TestStufe<pid>`, Benutzer `testleiter<pid>`) und räumt sie wieder auf. Die Seed-Daten bleiben unverändert. Beide Skripte laufen auch in der CI (Job `integration`).

@@ -188,6 +188,17 @@ else
   echo "skip - Log-Pruefung (weder docker noch podman verfuegbar)"
 fi
 
+echo "== 5. Admin-Menue =="
+ADMINDASH=$(curl -s -b "$ADMIN" "$WP/wp-admin/index.php")
+contains "Menueeintrag ist auf oberster Ebene (admin.php?page=)" "$ADMINDASH" 'admin.php?page=Chaeschtlizettel_PluginSettings'
+lacks "Kein Untermenue unter Plugins" "$ADMINDASH" 'plugins.php?page=Chaeschtlizettel_PluginSettings'
+MENU=$(printf '%s' "$ADMINDASH" | grep -o "menu-icon-[a-z_]*\|toplevel_page_Chaeschtlizettel_PluginSettings\|menu-top menu-icon-appearance" | tr '\n' ' ')
+contains "Menueeintrag steht vor Appearance" "$MENU" "toplevel_page_Chaeschtlizettel_PluginSettings menu-top menu-icon-appearance"
+SETTINGS=$(curl -s -b "$ADMIN" "$WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings")
+contains "Settings-Seite ist erreichbar" "$SETTINGS" "Settings"
+
+check "Alte Lesezeichen-URL leitet auf das Hauptmenue weiter" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -b "$ADMIN" "$WP/wp-admin/plugins.php?page=Chaeschtlizettel_PluginSettings")" "302 $WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings"
+
 echo "== Aufraeumen =="
 B=$(jb '{"id":%s}' "$MID")
 check "Person entfernen" "$(rest "$ADMIN" "$AN" POST "$API/stufenmember/delete/" "$B")" 1; MID=""
