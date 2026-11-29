@@ -462,7 +462,8 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
                       'manage_options',
                       $this->getSettingsSlug(),
                       array(&$this, 'settingsPage'),
-                      'dashicons-calendar-alt');
+                      'dashicons-calendar-alt',
+                      59.5); // directly above Appearance (60)
     }
 
     /**

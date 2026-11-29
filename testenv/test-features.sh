@@ -192,6 +192,8 @@ echo "== 5. Admin-Menue =="
 ADMINDASH=$(curl -s -b "$ADMIN" "$WP/wp-admin/index.php")
 contains "Menueeintrag ist auf oberster Ebene (admin.php?page=)" "$ADMINDASH" 'admin.php?page=Chaeschtlizettel_PluginSettings'
 lacks "Kein Untermenue unter Plugins" "$ADMINDASH" 'plugins.php?page=Chaeschtlizettel_PluginSettings'
+MENU=$(printf '%s' "$ADMINDASH" | grep -o "menu-icon-[a-z_]*\|toplevel_page_Chaeschtlizettel_PluginSettings\|menu-top menu-icon-appearance" | tr '\n' ' ')
+contains "Menueeintrag steht vor Appearance" "$MENU" "toplevel_page_Chaeschtlizettel_PluginSettings menu-top menu-icon-appearance"
 SETTINGS=$(curl -s -b "$ADMIN" "$WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings")
 contains "Settings-Seite ist erreichbar" "$SETTINGS" "Settings"
 
