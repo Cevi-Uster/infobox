@@ -47,23 +47,24 @@
 
 	<div class="input-text-wrap chae-input-group" id="title-wrap">
 		<h3>Wo</h3>
-		<input type="text" name="wo" id="wo" placeholder="Wo"autocomplete="off" value="<?php echo $chaeschtli->wo ?>">
+		<input type="text" name="wo" id="wo" placeholder="Wo"autocomplete="off" value="<?php echo esc_attr($chaeschtli->wo) ?>">
 	</div>
 
 	<div class="textarea-wrap chae-input-group" id="description-wrap">
 		<h3>Infos</h3>
-		<textarea name="infos" id="infos" class="mceEditor" rows="3" cols="15" placeholder="Infos"autocomplete="off"><?php echo $chaeschtli->infos ?></textarea>
+		<textarea name="infos" id="infos" class="mceEditor" rows="3" cols="15" placeholder="Infos"autocomplete="off"><?php echo esc_textarea($chaeschtli->infos) ?></textarea>
 	</div>
 
 	<div class="textarea-wrap chae-input-group" id="description-wrap">
 		<h3>Mitnehmen</h3>
-		<textarea name="mitnehmen" id="mitnehmen" class="mceEditor" rows="3" cols="15" placeholder="Mitnehmen"autocomplete="off"><?php echo $chaeschtli->mitnehmen ?></textarea>
+		<textarea name="mitnehmen" id="mitnehmen" class="mceEditor" rows="3" cols="15" placeholder="Mitnehmen"autocomplete="off"><?php echo esc_textarea($chaeschtli->mitnehmen) ?></textarea>
 	</div>
 
 	<p class="chae-last-update pull-right">Zuletzt aktualisiert: <?php echo $last_update ?>, Status: <?php echo $status ?></p>
 	<p class="submit">
 		<input type="hidden" name="action" value="SaveNewChaeschtli">
-		<input type="hidden" name="stufe" value="<?php echo $chaeschtli->stufen_id ?>">
+		<input type="hidden" name="stufe" value="<?php echo intval($chaeschtli->stufen_id) ?>">
+		<?php wp_nonce_field('chae_save_chaeschtli', 'chae_nonce', false); ?>
 		<input type="submit" id="save-chaeschtli" class="button button-primary" value="Speichern">
 	</p>
 

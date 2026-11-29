@@ -481,6 +481,9 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
     $sql = $wpdb->prepare($sql_stmt, $stufen_id);
     $timezone = new DateTimeZone(get_option('timezone_string'));
     $result = $wpdb->get_results($sql);
+    if (empty($result)) {
+      return new WP_Error('chaeschtlizettel_not_found', 'Chaeschtlizettel not found', array('status' => 404));
+    }
     $chaeschtli = array(
       'stufen_id' => $result[0]->stufen_id,
       'geaendert' => (new DateTime($result[0]->geaendert, $timezone))->format(DateTime::ATOM),
