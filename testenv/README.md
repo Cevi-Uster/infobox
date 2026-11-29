@@ -31,3 +31,14 @@ Erwartung: Mail an `admin@example.test`. Mit `biber@cevi-test.ch` (Gross/Klein e
 URLs in `ReactMobileApp/CeviUster/constants/URLs.ts` temporär ändern (nicht committen):
 `INFOBOX_BASE_URL` → `http://<host>:8088/wp-json/chaeschtlizettel/v1/`, `DROP_OFF_FORM_URL` → `http://<host>:8088/wp-json/contact-form-7/v1/contact-forms/1510/feedback`.
 `<host>`: Android-Emulator `10.0.2.2`, iOS-Simulator `localhost`. Klartext-HTTP muss erlaubt sein.
+
+## Automatische Tests
+
+Gegen die laufende Umgebung (`podman compose -f testenv/compose.yaml up -d`):
+
+```sh
+testenv/test.sh            # REST-Lesen + CF7-Guard (Mails via Mailpit-API)
+testenv/test-features.sh   # Stufen, Personen, Chäschtlizettel, Dashboard-Widgets
+```
+
+`test-features.sh` legt eigene Testdaten an (Stufe `TestStufe<pid>`, Benutzer `testleiter<pid>`) und räumt sie wieder auf. Die Seed-Daten bleiben unverändert. Beide Skripte laufen auch in der CI (Job `integration`).
