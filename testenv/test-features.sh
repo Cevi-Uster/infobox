@@ -188,6 +188,13 @@ else
   echo "skip - Log-Pruefung (weder docker noch podman verfuegbar)"
 fi
 
+echo "== 5. Admin-Menue =="
+ADMINDASH=$(curl -s -b "$ADMIN" "$WP/wp-admin/index.php")
+contains "Menueeintrag ist auf oberster Ebene (admin.php?page=)" "$ADMINDASH" 'admin.php?page=Chaeschtlizettel_PluginSettings'
+lacks "Kein Untermenue unter Plugins" "$ADMINDASH" 'plugins.php?page=Chaeschtlizettel_PluginSettings'
+SETTINGS=$(curl -s -b "$ADMIN" "$WP/wp-admin/admin.php?page=Chaeschtlizettel_PluginSettings")
+contains "Settings-Seite ist erreichbar" "$SETTINGS" "Settings"
+
 echo "== Aufraeumen =="
 B=$(jb '{"id":%s}' "$MID")
 check "Person entfernen" "$(rest "$ADMIN" "$AN" POST "$API/stufenmember/delete/" "$B")" 1; MID=""

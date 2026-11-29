@@ -451,6 +451,20 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
     wp_die();
     }
 
+    /**
+     * Settings page as top-level admin menu entry (instead of under Plugins).
+     */
+    public function addSettingsSubMenuPage() {
+        $this->requireExtraPluginFiles();
+        $displayName = $this->getPluginDisplayName();
+        add_menu_page($displayName . ' Settings',
+                      $displayName,
+                      'manage_options',
+                      $this->getSettingsSlug(),
+                      array(&$this, 'settingsPage'),
+                      'dashicons-calendar-alt');
+    }
+
     public function addActionsAndFilters() {
         // Add options administration page
         // http://plugin.michael-simpson.com/?page_id=47
