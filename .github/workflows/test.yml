@@ -1,0 +1,35 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+      - name: PHP syntax check
+        run: find chaeschtlizettel testenv -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: JSON syntax check
+        run: for f in chaeschtlizettel/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start test environment
+        run: docker compose -f testenv/compose.yaml up -d
+      - name: Run tests
+        run: testenv/test.sh
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f testenv/compose.yaml logs --no-color
+      - name: Stop
+        if: always()
+        run: docker compose -f testenv/compose.yaml down -v
