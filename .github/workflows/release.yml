@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches plugin version
+        run: |
+          VERSION=$(sed -n 's/^ *Version: *//p' chaeschtlizettel/chaeschtlizettel.php | head -1 | tr -d '\r ')
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match plugin version v$VERSION" >&2
+            exit 1
+          fi
+
+      - name: Build plugin zip
+        run: |
+          zip -r chaeschtlizettel.zip chaeschtlizettel \
+            -x '*.DS_Store' '*.code-workspace' 'chaeschtlizettel/lib/plugin-update-checker/.git*'
+          unzip -l chaeschtlizettel.zip | tail -1
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" chaeschtlizettel.zip --generate-notes --title "$GITHUB_REF_NAME"

@@ -83,4 +83,13 @@ if (Chaeschtlizettel_PhpVersionCheck()) {
     // Only load and run the init function if we know PHP version can parse it
     include_once('chaeschtlizettel_init.php');
     Chaeschtlizettel_init(__FILE__);
+
+    // Auto-update from GitHub releases (asset: chaeschtlizettel.zip)
+    require_once __DIR__ . '/lib/plugin-update-checker/plugin-update-checker.php';
+    $GLOBALS['Chaeschtlizettel_updateChecker'] = \YahnisElsts\PluginUpdateChecker\v6\PucFactory::buildUpdateChecker(
+        defined('CHAESCHTLI_UPDATE_URL') ? CHAESCHTLI_UPDATE_URL : 'https://github.com/Cevi-Uster/infobox/',
+        __FILE__,
+        'chaeschtlizettel'
+    );
+    $GLOBALS['Chaeschtlizettel_updateChecker']->getVcsApi()->enableReleaseAssets('/chaeschtlizettel\.zip($|[?&#])/i');
 }
