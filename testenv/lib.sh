@@ -9,6 +9,8 @@ nok()  { echo "FAIL - $1"; fail=1; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1 (erwartet '$3', erhalten '$2')"; fi; }
 # contains NAME TEXT NEEDLE (fester String)
 contains() { case "$2" in *"$3"*) ok "$1" ;; *) nok "$1 (fehlt: '$3')" ;; esac; }
+# lacks NAME TEXT NEEDLE (fester String darf nicht vorkommen)
+lacks() { case "$2" in *"$3"*) nok "$1 (unerwartet vorhanden: '$3')" ;; *) ok "$1" ;; esac; }
 json() { python3 -c "import sys,json;d=json.load(sys.stdin);print($1)"; }
 
 wait_ready() {

@@ -196,31 +196,45 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
       return false;
     }
 
+    /**
+     * Stufe the given WordPress user belongs to (first assignment), or null.
+     */
+    private function getStufenIdForUser($userId) {
+      global $wpdb;
+      $tableName = $this->prefixTableName('match_user_stufen');
+      $stufenId = $wpdb->get_var($wpdb->prepare("SELECT stufen_id FROM $tableName WHERE user_id = %d ORDER BY id LIMIT 1", $userId));
+      return $stufenId === null ? null : intval($stufenId);
+    }
+
     public function showChaeschtli($atts){
       try {
         global $wpdb;
 
-        $stufenId = intval($atts['stufenid']);
+        $stufenId = intval($atts['stufenid'] ?? 0);
 
         // stufen name suchen
         $tableName = $this->prefixTableName('stufen');
-        $sql_stmt = "SELECT name FROM $tableName WHERE stufen_id = %s";
-        $sql = $wpdb->prepare($sql_stmt, $atts['stufenid']);
-        $stufenName = $wpdb->get_results($sql)[0]->name;
+        $sql_stmt = "SELECT name FROM $tableName WHERE stufen_id = %d";
+        $stufenName = $wpdb->get_var($wpdb->prepare($sql_stmt, $stufenId));
+        if ($stufenName === null) {
+          return '';
+        }
 
         // chäschtli infos suchen
         $tableName = $this->prefixTableName('chaeschtlizettel');
         $sql_stmt = "SELECT * FROM $tableName WHERE stufen_id = %d";
         $sql = $wpdb->prepare($sql_stmt, $stufenId);
 
-        $result = $wpdb->get_results($sql);
-        $chaeschtli = $result[0];
+        $chaeschtli = $wpdb->get_row($sql);
+        if ($chaeschtli === null) {
+          return '';
+        }
 
         // datum formatieren
         $von = DateTime::createFromFormat('Y-m-j H:i:s', $chaeschtli->von);
         $bis = DateTime::createFromFormat('Y-m-j H:i:s', $chaeschtli->bis);
 
-        if($von != NULL || $bis != NULL){
+        if($von && $bis){
           if($von->format('Y-m-d') == $bis->format('Y-m-d')){
             $zeit = $von->format('j.m.Y   H:i').' - '.$bis->format('H:i');
           }else{
@@ -269,7 +283,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
             $infoboxStatus = 'abgelaufen';
           }
           echo("<tr>");
-          echo("<td style='text-align: left'>$row->name</td><td style='text-align: left'>$infoboxStatus</td>");
+          echo("<td style='text-align: left'>" . esc_html($row->name) . "</td><td style='text-align: left'>$infoboxStatus</td>");
           echo("</tr>");
         } 
         echo('</table>');
@@ -289,21 +303,16 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
         global $wpdb;
 
         // stufen id suchen
-        $tableName = $this->prefixTableName('match_user_stufen');
-        $sql_stmt = "SELECT stufen_id FROM $tableName WHERE user_id = %s";
-        $sql = $wpdb->prepare($sql_stmt, $user_id);
-
-        $stufenId = intval($wpdb->get_results($sql)[0]->stufen_id);
+        $stufenId = $this->getStufenIdForUser($user_id);
 
         $found = false;
-        if ($stufenId !=NULL){
+        if ($stufenId !== null){
           $tableName = $this->prefixTableName('chaeschtlizettel');
           $sql_stmt = "SELECT * FROM $tableName WHERE stufen_id = %d";
           $sql = $wpdb->prepare($sql_stmt, $stufenId);
           //echo $sql;
 
-          $result = $wpdb->get_results($sql);
-          $chaeschtli = $result[0];
+          $chaeschtli = $wpdb->get_row($sql);
 
           if($chaeschtli != NULL){
             $found = true;
@@ -348,32 +357,18 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
     */
    public function add_dashboard_widgets() {
     // stufenname hohlen
-    // Display dashboard widget content
-    $user = get_current_user_id();
-
     global $wpdb;
-
-    // stufen id suchen
-    $tableName = $this->prefixTableName('match_user_stufen');
-    $sql_stmt = "SELECT stufen_id FROM $tableName WHERE user_id = %s";
-    $sql = $wpdb->prepare($sql_stmt,
-                          $user
-                          );
-
-    $stufenId = intval($wpdb->get_results($sql)[0]->stufen_id);
-
-    $tableName = $this->prefixTableName('stufen');
-    $sql_stmt = "SELECT * FROM $tableName WHERE stufen_id = %d";
-    $sql = $wpdb->prepare($sql_stmt,
-                          $stufenId
-                          );
-
-    $result = $wpdb->get_results($sql);
-    $reqStufe = $result[0];
+    $stufenId = $this->getStufenIdForUser(get_current_user_id());
+    $stufenName = null;
+    if ($stufenId !== null) {
+      $tableName = $this->prefixTableName('stufen');
+      $stufenName = $wpdb->get_var($wpdb->prepare("SELECT name FROM $tableName WHERE stufen_id = %d", $stufenId));
+    }
+    $title = 'Chäschtlizäddel' . ($stufenName !== null ? ' ' . esc_html($stufenName) : '');
 
     wp_add_dashboard_widget(
                   'chae_dash',         // Widget slug.
-                  'Chäschtlizäddel '.$reqStufe->name,         // Title.
+                  $title,         // Title.
                   array(&$this, 'infobox_dashboard_widget_function') // Display function.
     );
 
@@ -389,38 +384,41 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
    public function ajaxSaveNewChaeschtli() {
 
      global $wpdb;
-     //var_dump($_POST);
-     /*echo "\n";
-     foreach($_POST as $key => $value) {
-       echo "POST parameter '$key' has '$value'\n";
-     }*/
+
+     // CSRF protection (dies with 403 on failure)
+     check_ajax_referer('chae_save_chaeschtli', 'chae_nonce');
+
+     // Only members of the Stufe may change its Chäschtlizettel
+     $stufenId = intval($_POST['stufe'] ?? 0);
+     $matchTable = $this->prefixTableName('match_user_stufen');
+     $isMember = $stufenId > 0 && intval($wpdb->get_var($wpdb->prepare(
+       "SELECT COUNT(*) FROM $matchTable WHERE user_id = %d AND stufen_id = %d", get_current_user_id(), $stufenId))) > 0;
+     if (!$isMember) {
+       wp_die('Keine Berechtigung für diese Stufe.', '', array('response' => 403));
+     }
 
      // create Dates
      $timezone = new DateTimeZone(get_option('timezone_string'));
-     $str_von = $_POST['von-date']." ".$_POST['von-time'];
+     $str_von = wp_unslash($_POST['von-date'] ?? '')." ".wp_unslash($_POST['von-time'] ?? '');
      $von = DateTime::createFromFormat('j.m.Y H:i', $str_von, $timezone);
 
-     $str_bis = $_POST['bis-date']." ".$_POST['bis-time'];
+     $str_bis = wp_unslash($_POST['bis-date'] ?? '')." ".wp_unslash($_POST['bis-time'] ?? '');
      $bis = DateTime::createFromFormat('j.m.Y H:i', $str_bis, $timezone);
 
-     $wo = stripslashes($_POST['wo']);
-     $infos = stripslashes($_POST['infos']);
-     $mitnehmen = stripslashes($_POST['mitnehmen']);
+     if ($von === false || $bis === false) {
+       wp_die('Ungültiges Datum oder ungültige Zeit.', '', array('response' => 400));
+     }
 
-     $stufenId = intval($_POST['stufe']);
+     $wo = wp_unslash($_POST['wo'] ?? '');
+     $infos = wp_unslash($_POST['infos'] ?? '');
+     $mitnehmen = wp_unslash($_POST['mitnehmen'] ?? '');
 
      $tableName = $this->prefixTableName('chaeschtlizettel');
 
      $sql_stmt = "SELECT COUNT(*) FROM $tableName WHERE stufen_id = %d";
-     $sql = $wpdb->prepare($sql_stmt,
-                           $stufenId
-                           );
-     //echo $sql;
+     $entry_exist = intval($wpdb->get_var($wpdb->prepare($sql_stmt, $stufenId)));
 
-     $entry_exist = array_map('intval',$wpdb->get_results($sql));
-     //echo $entry_exist[0];
-
-    if($entry_exist[0] == 1){
+    if($entry_exist == 1){
       $sql_stmt = "UPDATE $tableName SET von = %s, geaendert= CURRENT_TIMESTAMP, bis = %s, wo = %s, infos = %s, mitnehmen = %s WHERE stufen_id = %d";
       $sql = $wpdb->prepare($sql_stmt,
                            $von->format('Y-m-d H:i:s'),
@@ -431,7 +429,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
                            $stufenId
                           );
     }else{
-      $sql_stmt = "INSERT INTO $tableName (stufen_id, geaendert, von, bis, wo, infos, mitnehmen) VALUES (%d, CURRENT_TIMESTAMP, %s, %s, %s, %s)";
+      $sql_stmt = "INSERT INTO $tableName (stufen_id, geaendert, von, bis, wo, infos, mitnehmen) VALUES (%d, CURRENT_TIMESTAMP, %s, %s, %s, %s, %s)";
       $sql = $wpdb->prepare($sql_stmt,
                             $stufenId,
                             $von->format('Y-m-d H:i:s'),
@@ -442,9 +440,9 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
                           );
     }
 
-    //echo $sql;
-
-    $wpdb->query($sql);
+    if ($wpdb->query($sql) === false) {
+      wp_die('Der Chäschtlizettel konnte nicht gespeichert werden.', '', array('response' => 500));
+    }
 
     //return refreshed form
     echo "<p>Der Chäschtlizettel wurde aktualisiert!</p>";

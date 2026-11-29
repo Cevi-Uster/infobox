@@ -33,6 +33,12 @@ services:
       WORDPRESS_DB_USER: wp
       WORDPRESS_DB_PASSWORD: wp
       WORDPRESS_DB_NAME: wordpress
+      # WP_DEBUG: PHP-Warnungen landen im Container-Log (nicht in der HTML-Ausgabe), die Tests pruefen darauf
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_DEBUG_DISPLAY', false);
+        define('WP_DEBUG_LOG', false);
+        @ini_set('display_errors', '0');
     ports:
       - "8088:80"
     volumes:
