@@ -2,7 +2,7 @@
 /*
    Plugin Name: Chäschtlizettel
    Plugin URI: http://wordpress.org/extend/plugins/chaeschtlizettel/
-   Version: 1.8
+   Version: 2.0
    Author: Matthias Kunz
    Description: Provides information for meetings in YMCA Scouting
    Text Domain: chaeschtlizettel
