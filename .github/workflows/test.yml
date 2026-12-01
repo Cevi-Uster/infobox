@@ -31,6 +31,9 @@ jobs:
       - name: Run feature tests (Stufen, members, Chaeschtlizettel, dashboard widgets)
         if: success() || failure()
         run: testenv/test-features.sh
+      - name: Run security tests (known gaps run as xfail)
+        if: success() || failure()
+        run: testenv/test-security.sh
       - name: Logs on failure
         if: failure()
         run: docker compose -f testenv/compose.yaml logs --no-color

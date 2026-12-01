@@ -39,6 +39,7 @@ Gegen die laufende Umgebung (`podman compose -f testenv/compose.yaml up -d`):
 ```sh
 testenv/test.sh            # REST-Lesen + CF7-Guard (Mails via Mailpit-API)
 testenv/test-features.sh   # Stufen, Personen, Chäschtlizettel, Dashboard-Widgets, Admin-Menü
+testenv/test-security.sh   # Zugriffsschutz, Eingabevalidierung, CF7-Guard-Umgehung; offene Lücken als xfail
 ```
 
-`test-features.sh` legt eigene Testdaten an (Stufe `TestStufe<pid>`, Benutzer `testleiter<pid>`) und räumt sie wieder auf. Die Seed-Daten bleiben unverändert. Beide Skripte laufen auch in der CI (Job `integration`).
+`test-security.sh` markiert bekannte, noch offene Lücken als `xfail`. Wird eine behoben, schlägt der Test als `XPASS` fehl und muss auf `check` umgestellt werden. `test-features.sh` legt eigene Testdaten an (Stufe `TestStufe<pid>`, Benutzer `testleiter<pid>`) und räumt sie wieder auf. Die Seed-Daten bleiben unverändert. Alle Skripte laufen auch in der CI (Job `integration`).

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 WordPress plugin "Chäschtlizettel" (Infobox) for Cevi Uster. Groups (Stufen) publish info about their next meeting. Pages embed it via shortcode `[chae stufenid="N"]`. A companion mobile app consumes the REST API and posts a drop-out form via Contact Form 7. README is German.
 
-All code lives in `chaeschtlizettel/` (the plugin dir). Requires PHP >= 8.0. No build, lint or test tooling exists. Test with the Podman environment in `testenv/` (WordPress + CF7 + Mailpit, seeded data): `podman compose -f testenv/compose.yaml up -d`. See `testenv/README.md`. Tests (run against the running env, also in CI): `testenv/test.sh` (REST read + CF7 guard), `testenv/test-features.sh` (add/delete Stufen and members, create/change Chäschtlizettel, both dashboard widgets). Shared helpers in `testenv/lib.sh`.
+All code lives in `chaeschtlizettel/` (the plugin dir). Requires PHP >= 8.0. No build, lint or test tooling exists. Test with the Podman environment in `testenv/` (WordPress + CF7 + Mailpit, seeded data): `podman compose -f testenv/compose.yaml up -d`. See `testenv/README.md`. Tests (run against the running env, also in CI): `testenv/test.sh` (REST read + CF7 guard), `testenv/test-features.sh` (add/delete Stufen and members, create/change Chäschtlizettel, both dashboard widgets). `testenv/test-security.sh` (access control, input validation, known gaps). Known open gaps use `known_gap` (xfail) and turn into a failing XPASS once fixed: then switch the call to `check`. Shared helpers in `testenv/lib.sh`.
 
 ## Architecture
 
