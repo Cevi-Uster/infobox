@@ -31,7 +31,7 @@ AN=$(nonce "$ADMIN")
 [ -n "$AN" ] && [ "$AN" != 0 ] || { echo "Login als admin fehlgeschlagen"; exit 1; }
 
 stufe_id()  { curl -s "$API/stufen" | json "next((s['stufen_id'] for s in d if s['name']=='$1'), '')"; }
-member_id() { curl -s "$API/stufenmember" | json "next((m['id'] for m in d if m['user_name']=='$1' and m['stufen_name']=='$2'), '')"; }
+member_id() { rest "$ADMIN" "$AN" GET "$API/stufenmember" | json "next((m['id'] for m in d if m['user_name']=='$1' and m['stufen_name']=='$2'), '')"; }
 zettel()    { curl -s "$API/chaeschtlizettel/$1" | json "$2"; }
 # jb FORMAT ARGS... -> JSON-Body per printf (vermeidet verschachtelte Anfuehrungszeichen in $(...))
 jb() { printf "$@"; }

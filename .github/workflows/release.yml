@@ -28,10 +28,12 @@ jobs:
         run: echo "version=$(.github/scripts/next-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Build plugin zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir build
           cp -R chaeschtlizettel build/chaeschtlizettel
-          sed -i "s/^\( *Version: *\).*/\1${{ steps.version.outputs.version }}/" build/chaeschtlizettel/chaeschtlizettel.php
+          sed -i "s/^\( *Version: *\).*/\1${VERSION}/" build/chaeschtlizettel/chaeschtlizettel.php
           grep -m1 'Version:' build/chaeschtlizettel/chaeschtlizettel.php
           cd build
           zip -r ../chaeschtlizettel.zip chaeschtlizettel -x '*.DS_Store' '*.code-workspace'
@@ -39,6 +41,7 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v${{ steps.version.outputs.version }}" chaeschtlizettel.zip \
-            --target "$GITHUB_SHA" --title "v${{ steps.version.outputs.version }}" --generate-notes
+          gh release create "v${VERSION}" chaeschtlizettel.zip \
+            --target "$GITHUB_SHA" --title "v${VERSION}" --generate-notes

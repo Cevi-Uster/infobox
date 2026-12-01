@@ -137,7 +137,6 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
      */
     public function upgrade() {
         global $wpdb;
-        $wpdb->show_errors();
         $upgradeOk = true;
         $savedVersion = $this->getVersionSaved();
 
@@ -248,13 +247,14 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
             $expired = false;
           }
           ob_start();
-            include("forms/chae_public_chaeschtlizettel.php");
+            include(__DIR__ . "/forms/chae_public_chaeschtlizettel.php");
           return ob_get_clean();
 
         }
       } catch (Exception $e) {
-        echo 'Error in showChaeschtli: ',  $e->getMessage(), "\n";
+        error_log('Chaeschtlizettel showChaeschtli: ' . $e->getMessage());
       }
+      return '';
     }
 
     public function overview_dashboard_widget_function() {
@@ -288,7 +288,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
         } 
         echo('</table>');
       } catch (Exception $e) {
-        echo 'Error in overview_dashboard_widget_function: ',  $e->getMessage(), "\n";
+        echo esc_html('Error in overview_dashboard_widget_function: ' . $e->getMessage());
       }
     }
 
@@ -343,10 +343,10 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
         if (!$found){
           echo '<div class="input-text-wrap" id="title-wrap"><h3>Fehler</h3><p>Stufe nicht definiert</p></div>';
         } else {
-          include("forms/chae_dash_chaeschtlizeddel.php");
+          include(__DIR__ . "/forms/chae_dash_chaeschtlizeddel.php");
         }
       } catch (Exception $e) {
-        echo 'Fehler entdeckt Hurra: ',  $e->getMessage(), "\n";
+        echo esc_html('Fehler: ' . $e->getMessage());
       }
     }
 
@@ -398,7 +398,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
      }
 
      // create Dates
-     $timezone = new DateTimeZone(get_option('timezone_string'));
+     $timezone = wp_timezone();
      $str_von = wp_unslash($_POST['von-date'] ?? '')." ".wp_unslash($_POST['von-time'] ?? '');
      $von = DateTime::createFromFormat('j.m.Y H:i', $str_von, $timezone);
 
@@ -478,6 +478,43 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
         }
     }
 
+    /**
+     * Enqueue styles/scripts (hooked to wp_enqueue_scripts and admin_enqueue_scripts).
+     * $hook is the admin page hook (empty on the frontend).
+     */
+    public function enqueueAssets($hook = '') {
+        wp_enqueue_script('jquery');
+
+        wp_enqueue_style('chaeschtlizettel-style', plugins_url('/css/chaeschtlizettel.css', __FILE__));
+        wp_enqueue_style('clockpicker-style', plugins_url('/css/clockpicker.css', __FILE__));
+        wp_enqueue_style('standalone-style', plugins_url('/css/standalone.css', __FILE__));
+        wp_enqueue_style('datepicker-style', plugins_url('/css/datepicker.css', __FILE__));
+
+        if ($hook === 'index.php') {
+            // Dashboard widget
+            wp_enqueue_script('clockpicker-script', plugins_url('/js/clockpicker.js', __FILE__), array('jquery'));
+            wp_enqueue_script('datepicker-script', plugins_url('/js/datepicker.js', __FILE__), array('jquery'));
+            wp_enqueue_script('chaeschtlizettel-script', plugins_url('/js/chaeschtlizettel.js', __FILE__), array('jquery'));
+            // in JavaScript, object properties are accessed as ajax_object.ajax_url
+            wp_localize_script('chaeschtlizettel-script', 'ajax_object', array('ajax_url' => admin_url('admin-ajax.php'), 'we_value' => 1234));
+        }
+
+        if ($hook === 'toplevel_page_' . $this->getSettingsSlug()) {
+            // Settings page
+            wp_enqueue_script('jquery-serializejson-js', plugins_url('/js/jquery.serializejson.min.js', __FILE__), array('jquery'));
+            wp_enqueue_style('jquery-ui', plugins_url('/css/jquery-ui.css', __FILE__));
+            wp_enqueue_style('table-style', plugins_url('/css/table.css', __FILE__));
+            wp_enqueue_style('font-awesome-style', plugins_url('/css/font-awesome.min.css', __FILE__));
+            wp_enqueue_style('prettify-bootstrap-style', plugins_url('/css/prettify-bootstrap.min.css', __FILE__));
+            wp_enqueue_style('prettify-style', plugins_url('/css/prettify.min.css', __FILE__));
+            wp_enqueue_style('bootstrap-yeti-style', plugins_url('/css/bootstrap-yeti.min.css', __FILE__));
+            wp_enqueue_script('jquery-ui-core');
+            wp_enqueue_script('jquery-ui-tabs');
+            wp_enqueue_script('table-edit-script', plugins_url('/js/jquery.tabledit.js', __FILE__), array('jquery', 'jquery-serializejson-js'));
+            wp_enqueue_script('chaeschtli-settings-script', plugins_url('/js/chaeschtli.settings.js', __FILE__), array('jquery', 'jquery-serializejson-js', 'table-edit-script'));
+        }
+    }
+
     public function addActionsAndFilters() {
         // Add options administration page
         // http://plugin.michael-simpson.com/?page_id=47
@@ -487,76 +524,9 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
 
 
 
-        // Example adding a script & style just for the options administration page
-        // http://plugin.michael-simpson.com/?page_id=47
-        //        if (strpos($_SERVER['REQUEST_URI'], $this->getSettingsSlug()) !== false) {
-        //            wp_enqueue_script('my-script', plugins_url('/js/my-script.js', __FILE__));
-        //            wp_enqueue_style('my-style', plugins_url('/css/my-style.css', __FILE__));
-        //        }
-
-        // Add Actions & Filters
-        // http://plugin.michael-simpson.com/?page_id=37
-        add_action( 'admin_enqueue_scripts', 'my_enqueue' );
-
-        //add_action('admin_enqueue_scripts', array(&$this, 'enqueueAdminPageStylesAndScripts'));
-
-        // Adding scripts & styles to all pages
-        // Examples:
-        wp_enqueue_script('jquery');
-        wp_enqueue_script('jquery-serializejson-js', plugins_url( '/js/jquery.serializejson.min.js', __FILE__ ), array('jquery'));
-
-        wp_enqueue_style('chaeschtlizettel-style', plugins_url('/css/chaeschtlizettel.css', __FILE__));
-        wp_enqueue_style('clockpicker-style', plugins_url('/css/clockpicker.css', __FILE__));
-        wp_enqueue_style('standalone-style', plugins_url('/css/standalone.css', __FILE__));
-        wp_enqueue_style('datepicker-style', plugins_url('/css/datepicker.css', __FILE__));
-
-        if (strpos($_SERVER['REQUEST_URI'], $this->getSettingsSlug()) !== false) {
-          wp_enqueue_style('jquery-ui', plugins_url('/css/jquery-ui.css', __FILE__));
-          wp_enqueue_style('table-style', plugins_url('/css/table.css', __FILE__));
-          wp_enqueue_style('font-awesome-style', plugins_url('/css/font-awesome.min.css', __FILE__));
-          wp_enqueue_style('prettify-bootstrap-style', plugins_url('/css/prettify-bootstrap.min.css', __FILE__));
-          wp_enqueue_style('prettify-style', plugins_url('/css/prettify.min.css', __FILE__));
-          wp_enqueue_style('bootstrap-yeti-style', plugins_url('/css/bootstrap-yeti.min.css', __FILE__));
-          wp_enqueue_script('jquery-ui-core');
-          wp_enqueue_script('jquery-ui-tabs');
-          wp_enqueue_script( 'table-edit-script', plugins_url( '/js/jquery.tabledit.js', __FILE__ ), array('jquery') );
-          wp_enqueue_script( 'chaeschtli-settings-script', plugins_url( '/js/chaeschtli.settings.js', __FILE__ ), array('jquery') );
-
-          // enqueue any othere scripts/styles you need to use
-        }
-
-
-
-        function my_enqueue($hook) {
-          if( 'index.php' != $hook ) {
-            // Only applies to dashboard panel
-            return;
-          }
-
-          wp_enqueue_script( 'clockpicker-script', plugins_url( '/js/clockpicker.js', __FILE__ ), array('jquery') );
-          wp_enqueue_script( 'datepicker-script', plugins_url( '/js/datepicker.js', __FILE__ ), array('jquery') );
-          wp_enqueue_script( 'chaeschtlizettel-script', plugins_url( '/js/chaeschtlizettel.js', __FILE__ ), array('jquery') );
-          // in JavaScript, object properties are accessed as ajax_object.ajax_url, ajax_object.we_value
-          wp_localize_script( 'chaeschtlizettel-script', 'ajax_object', array( 'ajax_url' => admin_url( 'admin-ajax.php' ), 'we_value' => 1234 ) );
-        }
-
-        add_filter( 'rest_user_query', 'prefix_remove_has_published_posts_from_wp_api_user_query', 10, 2 );
-        /**
-         * Removes `has_published_posts` from the query args so even users who have not
-         * published content are returned by the request.
-         *
-         * @see https://developer.wordpress.org/reference/classes/wp_user_query/
-         *
-         * @param array           $prepared_args Array of arguments for WP_User_Query.
-         * @param WP_REST_Request $request       The current request.
-         *
-         * @return array
-         */
-        function prefix_remove_has_published_posts_from_wp_api_user_query( $prepared_args, $request ) {
-          unset( $prepared_args['has_published_posts'] );
-
-          return $prepared_args;
-        }
+        // Scripts & styles
+        add_action('wp_enqueue_scripts', array(&$this, 'enqueueAssets'));
+        add_action('admin_enqueue_scripts', array(&$this, 'enqueueAssets'));
 
         // Register short codes
         // http://plugin.michael-simpson.com/?page_id=39
@@ -614,8 +584,18 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
       <?php
     }
 
+    /**
+     * Path of the REST root without host and trailing slash (e.g. "/wp-json", "/sub/wp-json").
+     * Relative, so the cookie/nonce session works on whatever host the admin uses.
+     */
+    private function getRestBasePath() {
+        $path = wp_parse_url(rest_url(), PHP_URL_PATH);
+        return untrailingslashit($path ? $path : '/wp-json');
+    }
+
     public function outputTabStufenContents(){
         $nonce = wp_create_nonce( 'wp_rest' );
+        $restBase = $this->getRestBasePath();
       ?>
       <div id="errorMessageContainer"></div>
       <div id="stufeTableContainer"></div>
@@ -639,7 +619,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
       </form>
       <script type="text/javascript">
         jQuery(document).ready(function($) {
-            jQuery(document).StufenTableFunction('<?php echo ($nonce);?>', '<?php get_rest_url(null)?>');
+            jQuery(document).StufenTableFunction(<?php echo wp_json_encode($nonce); ?>, <?php echo wp_json_encode($restBase); ?>);
         });
       </script>
       <?php
@@ -647,6 +627,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
 
     public function outputTabStufenMemberContents(){
       $nonce = wp_create_nonce( 'wp_rest' );
+      $restBase = $this->getRestBasePath();
       ?>
       <div id="errorMessageContainer"></div>
       <div id="stufeMemberTableContainer"></div>
@@ -666,7 +647,7 @@ class Chaeschtlizettel_Plugin extends Chaeschtlizettel_LifeCycle {
       </form>
       <script type="text/javascript">
         jQuery(document).ready(function($) {
-          jQuery(document).StufenMemberTableFunction('<?php echo ($nonce);?>', '<?php get_rest_url(null)?>');
+          jQuery(document).StufenMemberTableFunction(<?php echo wp_json_encode($nonce); ?>, <?php echo wp_json_encode($restBase); ?>);
         });
       </script>
       <?php

@@ -5,11 +5,18 @@ if (typeof jQuery === 'undefined') {
 (function($) {
     //'use strict';
 
+    // HTML-escape fuer alle Werte, die aus der API in HTML-Strings eingesetzt werden
+    function esc(value) {
+      return String(value === undefined || value === null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     $.fn.StufenTableFunction = function(nonce, restBaseUrl) {
 
       var loadStufenTable = function loadStufenTable() {
         $.ajax({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufen',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufen',
           beforeSend: function(xhr) {
             xhr.setRequestHeader('X-WP-Nonce', nonce);
           },
@@ -21,7 +28,7 @@ if (typeof jQuery === 'undefined') {
             html += '<tbody>';
             //console.log(data);
             html += data.reduce(function(string, item) {
-              return string + "<tr><td>" + item.stufen_id + "</td><td>" + item.name + "</td><td>" + item.abteilung + "</td><td>" + item.jahrgang + "</td><td>" + item.email + "</td></tr>";
+              return string + "<tr><td>" + esc(item.stufen_id) + "</td><td>" + esc(item.name) + "</td><td>" + esc(item.abteilung) + "</td><td>" + esc(item.jahrgang) + "</td><td>" + esc(item.email) + "</td></tr>";
             }, '');
             html += '</tbody>';
             html += '</table>';
@@ -38,7 +45,7 @@ if (typeof jQuery === 'undefined') {
 
       var makeTableEditable = function makeTableEditable() {
         $('#stufenTable').Tabledit({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufen',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufen',
           nonce: nonce,
           restoreButton: false,
           hideIdentifier: false,
@@ -61,7 +68,7 @@ if (typeof jQuery === 'undefined') {
         var formData = JSON.stringify($('#newStufeForm').serializeJSON());
 
         $.ajax({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufen/insert/',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufen/insert/',
           method: 'POST',
           beforeSend: function(xhr) {
             xhr.setRequestHeader('X-WP-Nonce', nonce);
@@ -93,7 +100,7 @@ if (typeof jQuery === 'undefined') {
       var loadStufenmemberTable = function loadStufenmemberTable() {
         console.log('Try to load stufenmember from REST');
         $.ajax({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufenmember',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufenmember',
           beforeSend: function(xhr) {
             xhr.setRequestHeader('X-WP-Nonce', nonce);
           },
@@ -105,7 +112,7 @@ if (typeof jQuery === 'undefined') {
             html += '<tbody>';
             console.log(data);
             html += data.reduce(function(string, item) {
-              return string + "<tr><td>" + item.id + "</td><td>" + item.user_name + "</td><td>" + item.stufen_name + "</td></tr>";
+              return string + "<tr><td>" + esc(item.id) + "</td><td>" + esc(item.user_name) + "</td><td>" + esc(item.stufen_name) + "</td></tr>";
             }, '');
             html += '</tbody>';
             html += '</table>';
@@ -121,12 +128,12 @@ if (typeof jQuery === 'undefined') {
       };
 
       var loadStufen = function loadStufen() {
-        $.get(restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufen', {}, function(data, response) {
+        $.get(restBaseUrl + '/chaeschtlizettel/v1/stufen', {}, function(data, response) {
           var stufenNames = {};
           var stufenOptionHtml = "";
           data.forEach(function(stufe) {
             stufenNames[stufe.name] = stufe.name;
-            stufenOptionHtml += '<option value="' + stufe.name + '">' + stufe.name + '</option>';
+            stufenOptionHtml += '<option value="' + esc(stufe.name) + '">' + esc(stufe.name) + '</option>';
           });
           $('select#newStufenmemberStufenName').html(stufenOptionHtml);
           loadUsers(1, stufenNames);
@@ -143,7 +150,7 @@ if (typeof jQuery === 'undefined') {
         }
         
         $.ajax({
-          url: restBaseUrl + '/wp-json/wp/v2/users?per_page=' + perPage + '&page=' + page,
+          url: restBaseUrl + '/wp/v2/users?per_page=' + perPage + '&page=' + page,
           type: "GET",
           beforeSend: function(xhr) {
               xhr.setRequestHeader('X-WP-Nonce', nonce);
@@ -159,7 +166,7 @@ if (typeof jQuery === 'undefined') {
             } else {
               var userOptionHtml = "";
               for (var key in userNames) {
-                userOptionHtml += '<option value="' + key + '">' + userNames[key] + '</option>';
+                userOptionHtml += '<option value="' + esc(key) + '">' + esc(userNames[key]) + '</option>';
               }
               $('select#newStufenmemberUserName').html(userOptionHtml);
               makeTableEditable(JSON.stringify(stufenNames), JSON.stringify(userNames));
@@ -176,7 +183,7 @@ if (typeof jQuery === 'undefined') {
       var makeTableEditable = function makeTableEditable(stufenNames, userNames) {
         console.log('Make stufenmemberTable editable');
         $('#stufenmemberTable').Tabledit({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufenmember',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufenmember',
           nonce: nonce,
           editButton: false,
           restoreButton: false,
@@ -198,7 +205,7 @@ if (typeof jQuery === 'undefined') {
         var formData = JSON.stringify($('#newStufenmemberForm').serializeJSON());
 
         $.ajax({
-          url: restBaseUrl + '/wp-json/chaeschtlizettel/v1/stufenmember/insert/',
+          url: restBaseUrl + '/chaeschtlizettel/v1/stufenmember/insert/',
           method: 'POST',
           beforeSend: function(xhr) {
             xhr.setRequestHeader('X-WP-Nonce', nonce);

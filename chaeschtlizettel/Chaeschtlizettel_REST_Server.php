@@ -21,14 +21,6 @@
 */
 require_once('Chaeschtlizettel_Plugin.php');
 
-// Avoid the removal of the 'X-WP-Nonce' authentication header (see: https://github.com/WP-API/WP-API/issues/2538)
-add_filter('rest_pre_dispatch', 'prefix_return_current_user');
-function prefix_return_current_user($result)
-{
-  $user_id = get_current_user_id();
-  $user = wp_set_current_user($user_id);
-}
-
 class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 {
 
@@ -108,7 +100,7 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
         'callback' => array($this, 'delete_stufenmember'),
         'permission_callback' => array($this, 'delete_stufenmember_permission')
       ),
-      'schema' => array($this, 'get_update_stufenmember_schema')
+      'schema' => array($this, 'get_delete_stufenmember_schema')
     ));
 
     register_rest_route(
@@ -138,58 +130,130 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
     add_action('rest_api_init', array($this, 'register_routes'));
   }
 
+  // ---------------------------------------------------------------------------
+  // Helfer
+  // ---------------------------------------------------------------------------
+
+  private function table($name)
+  {
+    $plugin = new Chaeschtlizettel_Plugin();
+    return $plugin->prefixTableName($name);
+  }
+
+  private function error($message, $status = 400)
+  {
+    return new WP_Error('chaeschtlizettel_' . ($status === 404 ? 'not_found' : ($status === 409 ? 'conflict' : ($status >= 500 ? 'server_error' : 'bad_request'))), $message, array('status' => $status));
+  }
+
+  /** JSON-Body als Array, sonst WP_Error 400. */
+  private function json_body(WP_REST_Request $request)
+  {
+    $data = json_decode($request->get_body(), true);
+    if (!is_array($data)) {
+      return $this->error('Ungueltiger oder fehlender JSON-Body');
+    }
+    return $data;
+  }
+
+  /** Positive Ganzzahl aus $data[$key] oder WP_Error 400. */
+  private function id_field($data, $key)
+  {
+    if (!isset($data[$key]) || !is_scalar($data[$key]) || !ctype_digit(strval($data[$key])) || intval($data[$key]) < 1) {
+      return $this->error("Feld '$key' fehlt oder ist keine positive Ganzzahl");
+    }
+    return intval($data[$key]);
+  }
+
+  /**
+   * Textfeld bereinigen. Fehlt das Feld: null (wenn nicht erforderlich) bzw. WP_Error.
+   * Bereinigt Tags/Steuerzeichen (sanitize_text_field) und prueft die maximale Laenge.
+   */
+  private function text_field($data, $key, $maxLength, $required = false)
+  {
+    if (!array_key_exists($key, $data) || $data[$key] === null) {
+      return $required ? $this->error("Feld '$key' fehlt") : null;
+    }
+    if (!is_scalar($data[$key])) {
+      return $this->error("Feld '$key' muss ein Text sein");
+    }
+    $value = trim(sanitize_text_field(strval($data[$key])));
+    if ($required && $value === '') {
+      return $this->error("Feld '$key' darf nicht leer sein");
+    }
+    if (mb_strlen($value) > $maxLength) {
+      return $this->error("Feld '$key' ist zu lang (max. $maxLength Zeichen)");
+    }
+    return $value;
+  }
+
+  private function stufe_exists($stufenId)
+  {
+    global $wpdb;
+    $table = $this->table('stufen');
+    return intval($wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE stufen_id = %d", $stufenId))) > 0;
+  }
+
+  /**
+   * Gemeinsame Felder (name, abteilung, jahrgang, email) pruefen und als [Daten, Formate] liefern.
+   * Nur vorhandene Felder werden uebernommen (fehlende werden bei Updates nicht ueberschrieben).
+   */
+  private function stufe_fields($json)
+  {
+    $data = array();
+    $formats = array();
+
+    $name = $this->text_field($json, 'name', 100, true);
+    if (is_wp_error($name)) return $name;
+    $data['name'] = $name; $formats[] = '%s';
+
+    $abteilung = $this->text_field($json, 'abteilung', 30);
+    if (is_wp_error($abteilung)) return $abteilung;
+    if ($abteilung !== null) { $data['abteilung'] = $abteilung; $formats[] = '%s'; }
+
+    if (array_key_exists('jahrgang', $json)) {
+      $jahrgang = $json['jahrgang'];
+      if ($jahrgang === null || $jahrgang === '') {
+        $data['jahrgang'] = null; $formats[] = '%d';
+      } elseif (is_scalar($jahrgang) && ctype_digit(strval($jahrgang)) && strlen(strval($jahrgang)) <= 4) {
+        $data['jahrgang'] = intval($jahrgang); $formats[] = '%d';
+      } else {
+        return $this->error("Feld 'jahrgang' muss eine Jahreszahl sein");
+      }
+    }
+
+    $email = $this->text_field($json, 'email', 320);
+    if (is_wp_error($email)) return $email;
+    if ($email !== null) {
+      if ($email !== '' && !is_email($email)) {
+        return $this->error("Feld 'email' ist keine gueltige E-Mail-Adresse");
+      }
+      $data['email'] = $email; $formats[] = '%s';
+    }
+
+    return array($data, $formats);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stufen
+  // ---------------------------------------------------------------------------
+
   public function get_stufen_permission()
   {
-    // Everyone may read this information!
+    // Everyone may read this information (used by the app)!
     return true;
   }
 
   public function get_stufen(WP_REST_Request $request)
   {
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
-    $table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
+    $table_name = $this->table('stufen');
     $sql_stmt = "SELECT stufen_id, name, abteilung, jahrgang, email FROM $table_name ORDER BY abteilung, jahrgang DESC";
-    $result = $wpdb->get_results($sql_stmt, OBJECT);
-    return $result;
-  }
-
-  public function update_or_delete_stufen_permission()
-  {
-    //return true;
-    $nonce = (string) $request['_nonce'];
-    return check_ajax_referer('wp_rest', '_nonce', false);
-  }
-
-  public function update_or_delete_stufen(WP_REST_Request $request)
-  {
-    //$json_request = json_decode($request->get_params(), true);
-    $action = $request->get_params()['action'];
-    $stufen_id = $request->get_params()['stufen_id'];
-    $name = $request->get_params()['name'];
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
-    global $wpdb;
-    $table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-    if ($action === 'edit' && isset($stufen_id) && isset($name)) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $result = $wpdb->update($table_name, array('name' => $name), array('stufen_id' => $stufen_id), array('%s'), array('%d'));
-      $wpdb->query('COMMIT;');
-      return $result;
-    } else if ($action === 'delete' && isset($stufen_id)) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $result = $wpdb->delete($table_name, array('stufen_id' => $stufen_id), array('%d'));
-      $wpdb->query('COMMIT;');
-      return $result;
-    }
-    //return 'bad request';
-    return $json_request;
+    return $wpdb->get_results($sql_stmt, OBJECT);
   }
 
   public function get_update_stufen_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_update_stufen.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_update_stufen.json'), true);
   }
 
   public function update_stufe_permission()
@@ -199,36 +263,34 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function update_stufe(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
-    $table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $stufenId = $this->id_field($json, 'stufen_id');
+    if (is_wp_error($stufenId)) return $stufenId;
+    $fields = $this->stufe_fields($json);
+    if (is_wp_error($fields)) return $fields;
+    list($data, $formats) = $fields;
 
-    if (isset($json_request['stufen_id']) && isset($json_request['name'])) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $result = $wpdb->update(
-        $table_name,
-        array(
-          'name' => $json_request['name'],
-          'abteilung' => $json_request['abteilung'],
-          'jahrgang' => $json_request['jahrgang'],
-          'email' => $json_request['email']
-        ),
-        array('stufen_id' => $json_request['stufen_id']),
-        array('%s'),
-        array('%d')
-      );
-      $wpdb->query('COMMIT;');
-      return $result;
+    if (!$this->stufe_exists($stufenId)) {
+      return $this->error('Stufe nicht gefunden', 404);
     }
-    return 'bad request';
+    $duplicate = intval($wpdb->get_var($wpdb->prepare(
+      "SELECT COUNT(*) FROM " . $this->table('stufen') . " WHERE name = %s AND stufen_id <> %d", $data['name'], $stufenId)));
+    if ($duplicate > 0) {
+      return $this->error('Eine Stufe mit diesem Namen existiert bereits', 409);
+    }
+
+    $result = $wpdb->update($this->table('stufen'), $data, array('stufen_id' => $stufenId), $formats, array('%d'));
+    if ($result === false) {
+      return $this->error('Stufe konnte nicht gespeichert werden', 500);
+    }
+    return $result;
   }
 
   public function get_insert_stufen_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_insert_stufen.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_insert_stufen.json'), true);
   }
 
   public function insert_stufe_permission(WP_REST_Request $request)
@@ -238,52 +300,46 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function insert_stufe(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $fields = $this->stufe_fields($json);
+    if (is_wp_error($fields)) return $fields;
+    list($data, $formats) = $fields;
 
-    if (isset($json_request['name'])) {
-      $wpdb->show_errors();
-      $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-      $chaeschtlizettel_table_name = $chaeschtlizettel_plugin->prefixTableName('chaeschtlizettel');
-      $wpdb->query('SET autocommit = 0;');
-      $status = $wpdb->insert(
-        $stufen_table_name,
-        array(
-          'name' => $json_request['name'],
-          'erstellt' => current_time('mysql'),
-          'abteilung' => $json_request['abteilung'],
-          'jahrgang' => $json_request['jahrgang'],
-          'email' => $json_request['email']
-        ),
-        array('%s', '%s')
-      );
-      if ($status == 1) {
-        $sql_stmt = "SELECT stufen_id FROM $stufen_table_name WHERE name = %s";
-        $sql = $wpdb->prepare($sql_stmt, $json_request['name']);
-        $stufen_id = intval($wpdb->get_results($sql)[0]->stufen_id);
+    $stufen_table_name = $this->table('stufen');
+    $chaeschtlizettel_table_name = $this->table('chaeschtlizettel');
 
-        $status = $wpdb->insert(
-          $chaeschtlizettel_table_name,
-          array(
-            'stufen_id' => $stufen_id,
-            'wo' => 'undefined'
-          ),
-          array('%s', '%s')
-        );
-        $wpdb->query('COMMIT;');
-        return $status;
-      }
-      $wpdb->query('ROLLBACK;');
+    $duplicate = intval($wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $stufen_table_name WHERE name = %s", $data['name'])));
+    if ($duplicate > 0) {
+      return $this->error('Eine Stufe mit diesem Namen existiert bereits', 409);
     }
-    return 'bad request';
-  }
 
+    $data['erstellt'] = current_time('mysql');
+    $formats[] = '%s';
+
+    $wpdb->query('START TRANSACTION');
+    $status = $wpdb->insert($stufen_table_name, $data, $formats);
+    if ($status === false || !$wpdb->insert_id) {
+      $wpdb->query('ROLLBACK');
+      return $this->error('Stufe konnte nicht angelegt werden', 500);
+    }
+    $status = $wpdb->insert(
+      $chaeschtlizettel_table_name,
+      array('stufen_id' => intval($wpdb->insert_id), 'wo' => 'undefined'),
+      array('%d', '%s')
+    );
+    if ($status === false) {
+      $wpdb->query('ROLLBACK');
+      return $this->error('Chaeschtlizettel der Stufe konnte nicht angelegt werden', 500);
+    }
+    $wpdb->query('COMMIT');
+    return $status;
+  }
 
   public function get_delete_stufen_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_delete_stufen.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_delete_stufen.json'), true);
   }
 
   public function delete_stufe_permission()
@@ -293,69 +349,69 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function delete_stufe(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
-    $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-    $chaeschtlizettel_table_name = $chaeschtlizettel_plugin->prefixTableName('chaeschtlizettel');
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $stufenId = $this->id_field($json, 'stufen_id');
+    if (is_wp_error($stufenId)) return $stufenId;
 
-    if (isset($json_request['stufen_id'])) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      if ($wpdb->delete($stufen_table_name, array('stufen_id' => $json_request['stufen_id']), array('%d'))) {
-        $result = $wpdb->delete($chaeschtlizettel_table_name, array('stufen_id' => $json_request['stufen_id']), array('%d'));
-        $wpdb->query('COMMIT;');
-        return $result;
-      }
-      $wpdb->query('ROLLBACK;');
+    $wpdb->query('START TRANSACTION');
+    $deleted = $wpdb->delete($this->table('stufen'), array('stufen_id' => $stufenId), array('%d'));
+    if ($deleted === false) {
+      $wpdb->query('ROLLBACK');
+      return $this->error('Stufe konnte nicht geloescht werden', 500);
     }
-
-    return 'bad request';
+    if ($deleted === 0) {
+      $wpdb->query('ROLLBACK');
+      return $this->error('Stufe nicht gefunden', 404);
+    }
+    $result = $wpdb->delete($this->table('chaeschtlizettel'), array('stufen_id' => $stufenId), array('%d'));
+    $members = $wpdb->delete($this->table('match_user_stufen'), array('stufen_id' => $stufenId), array('%d'));
+    if ($result === false || $members === false) {
+      $wpdb->query('ROLLBACK');
+      return $this->error('Stufe konnte nicht vollstaendig geloescht werden', 500);
+    }
+    $wpdb->query('COMMIT');
+    return $result;
   }
+
+  // ---------------------------------------------------------------------------
+  // Stufenmitglieder (Zuordnung WordPress-Benutzer <-> Stufe)
+  // ---------------------------------------------------------------------------
 
   public function get_stufenmember_permission()
   {
-    // return current_user_can('manage_options');
-    // Everyone may read this information!
-    return true;
+    // Enthaelt Benutzernamen: nur fuer Administratoren. Die App benutzt diese Route nicht.
+    return current_user_can('manage_options');
   }
 
   public function get_stufenmember(WP_REST_Request $request)
   {
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
+    $match_table = $this->table('match_user_stufen');
+    $stufen_table = $this->table('stufen');
+    $rows = $wpdb->get_results(
+      "SELECT m.id, m.user_id, s.name AS stufen_name FROM $match_table m LEFT JOIN $stufen_table s ON s.stufen_id = m.stufen_id",
+      OBJECT);
+
     $result = array();
-
-    $match_user_stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('match_user_stufen');
-    $sql_stmt = "SELECT id, user_id, stufen_id, erstellt FROM $match_user_stufen_table_name";      
-    $match_user_stufen_result = $wpdb->get_results($sql_stmt . PHP_EOL, OBJECT);
-    
-    foreach ($match_user_stufen_result as $match_user_stufen) {
-      $user = get_user_by('id', $match_user_stufen->user_id);
-      $user_name = $user != null ? $user->user_login : "<unknown>";
-    
-      $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-      $sql_stmt = "SELECT name FROM $stufen_table_name WHERE stufen_id = %d";
-      $sql = $wpdb->prepare($sql_stmt, $match_user_stufen->stufen_id);
-    
-      $stufen_result = $wpdb->get_results($sql);
-      $stufen_name = count($stufen_result) == 1 && $stufen_result[0]->name != null ? $stufen_result[0]->name : "<unknown>";
-
-    
-      $result[] = array("id" => $match_user_stufen->id, "user_name" => $user_name, "stufen_name" => $stufen_name);
-
-    
-      $this->sortBy("user_name", $result, false);
-      $this->sortBy("stufen_name", $result, false);
+    foreach ($rows as $row) {
+      $user = get_user_by('id', $row->user_id);
+      $result[] = array(
+        "id" => $row->id,
+        "user_name" => $user ? $user->user_login : "<unknown>",
+        "stufen_name" => $row->stufen_name !== null ? $row->stufen_name : "<unknown>"
+      );
     }
-
+    usort($result, function ($a, $b) {
+      return array($a['stufen_name'], $a['user_name']) <=> array($b['stufen_name'], $b['user_name']);
+    });
     return $result;
   }
 
   public function get_insert_stufenmember_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_insert_stufenmember.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_insert_stufenmember.json'), true);
   }
 
   public function insert_stufenmember_permission()
@@ -363,40 +419,47 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
     return current_user_can('manage_options');
   }
 
+  /** Stufen-ID zu einem Stufennamen oder null. */
+  private function stufen_id_by_name($name)
+  {
+    global $wpdb;
+    $id = $wpdb->get_var($wpdb->prepare("SELECT stufen_id FROM " . $this->table('stufen') . " WHERE name = %s ORDER BY stufen_id LIMIT 1", $name));
+    return $id === null ? null : intval($id);
+  }
+
   public function insert_stufenmember(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $userId = $this->id_field($json, 'user_id');
+    if (is_wp_error($userId)) return $userId;
+    $stufenName = $this->text_field($json, 'stufen_name', 100, true);
+    if (is_wp_error($stufenName)) return $stufenName;
 
-    if (isset($json_request['user_id']) && isset($json_request['stufen_name'])) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $user_id = $json_request['user_id'];
-      $user = get_user_by('ID', $user_id);
-
-      $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-      $sql_stmt = "SELECT stufen_id FROM $stufen_table_name WHERE name = %s";
-      $sql = $wpdb->prepare($sql_stmt, $json_request['stufen_name']);
-
-      $stufen_id = intval($wpdb->get_results($sql)[0]->stufen_id);
-
-      $match_user_stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('match_user_stufen');
-      $result = $wpdb->insert($match_user_stufen_table_name, array(
-        'user_id' => $user->id,
-        'stufen_id' => $stufen_id
-      ), array('%s'));
-      $wpdb->query('COMMIT;');
-      return $result;
+    if (!get_user_by('id', $userId)) {
+      return $this->error('Benutzer nicht gefunden');
     }
-    $wpdb->query('ROLLBACK;');
-    return 'bad request';
+    $stufenId = $this->stufen_id_by_name($stufenName);
+    if ($stufenId === null) {
+      return $this->error('Stufe nicht gefunden');
+    }
+    $match_table = $this->table('match_user_stufen');
+    $exists = intval($wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $match_table WHERE user_id = %d AND stufen_id = %d", $userId, $stufenId)));
+    if ($exists > 0) {
+      return $this->error('Die Person ist dieser Stufe bereits zugeordnet', 409);
+    }
+
+    $result = $wpdb->insert($match_table, array('user_id' => $userId, 'stufen_id' => $stufenId), array('%d', '%d'));
+    if ($result === false) {
+      return $this->error('Zuordnung konnte nicht gespeichert werden', 500);
+    }
+    return $result;
   }
 
   public function get_update_stufenmember_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_update_stufenmember.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_update_stufenmember.json'), true);
   }
 
   public function update_stufenmember_permission()
@@ -406,37 +469,42 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function update_stufenmember(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $id = $this->id_field($json, 'id');
+    if (is_wp_error($id)) return $id;
+    $userName = $this->text_field($json, 'user_name', 60, true);
+    if (is_wp_error($userName)) return $userName;
+    $stufenName = $this->text_field($json, 'stufen_name', 100, true);
+    if (is_wp_error($stufenName)) return $stufenName;
 
-    if (isset($json_request['id']) && isset($json_request['user_name']) && isset($json_request['stufen_name'])) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $user_name = $json_request['user_name'];
-      $user = get_user_by('slug', $user_name);
-
-      $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
-      $sql_stmt = "SELECT stufen_id FROM $stufen_table_name WHERE name = %s";
-      $sql = $wpdb->prepare($sql_stmt, $json_request['stufen_name']);
-
-      $stufen_id = intval($wpdb->get_results($sql)[0]->stufen_id);
-
-      $match_user_stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('match_user_stufen');
-      $result = $wpdb->update($match_user_stufen_table_name, array(
-        'user_id' => $user->id,
-        'stufen_id' => $stufen_id
-      ), array('id' => $json_request['id']), array('%s'), array('%d'));
-      $wpdb->query('COMMIT;');
-      return $result;
+    $user = get_user_by('login', $userName) ?: get_user_by('slug', $userName);
+    if (!$user && ctype_digit($userName)) {
+      $user = get_user_by('id', intval($userName));
     }
-    return 'bad request';
+    if (!$user) {
+      return $this->error('Benutzer nicht gefunden');
+    }
+    $stufenId = $this->stufen_id_by_name($stufenName);
+    if ($stufenId === null) {
+      return $this->error('Stufe nicht gefunden');
+    }
+    $match_table = $this->table('match_user_stufen');
+    if (intval($wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $match_table WHERE id = %d", $id))) === 0) {
+      return $this->error('Zuordnung nicht gefunden', 404);
+    }
+
+    $result = $wpdb->update($match_table, array('user_id' => intval($user->ID), 'stufen_id' => $stufenId), array('id' => $id), array('%d', '%d'), array('%d'));
+    if ($result === false) {
+      return $this->error('Zuordnung konnte nicht gespeichert werden', 500);
+    }
+    return $result;
   }
 
   public function get_delete_stufenmember_schema()
   {
-    return file_get_contents(plugin_dir_path(__FILE__) . 'JSON_Schema_delete_stufenmember.json');
+    return json_decode(file_get_contents(__DIR__ . '/JSON_Schema_delete_stufenmember.json'), true);
   }
 
   public function delete_stufenmember_permission()
@@ -446,21 +514,25 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function delete_stufenmember(WP_REST_Request $request)
   {
-    $json_request = json_decode($request->get_body(), true);
-
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
     global $wpdb;
+    $json = $this->json_body($request);
+    if (is_wp_error($json)) return $json;
+    $id = $this->id_field($json, 'id');
+    if (is_wp_error($id)) return $id;
 
-    if (isset($json_request['id'])) {
-      $wpdb->show_errors();
-      $wpdb->query('SET autocommit = 0;');
-      $match_user_stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('match_user_stufen');
-      $result = $wpdb->delete($match_user_stufen_table_name, array('id' => $json_request['id']), array('%d'));
-      $wpdb->query('COMMIT;');
-      return $result;
+    $result = $wpdb->delete($this->table('match_user_stufen'), array('id' => $id), array('%d'));
+    if ($result === false) {
+      return $this->error('Zuordnung konnte nicht geloescht werden', 500);
     }
-    return 'bad request';
+    if ($result === 0) {
+      return $this->error('Zuordnung nicht gefunden', 404);
+    }
+    return $result;
   }
+
+  // ---------------------------------------------------------------------------
+  // Chaeschtlizettel (oeffentlich lesbar, von der App benutzt)
+  // ---------------------------------------------------------------------------
 
   public function get_chaeschtlizettel_permission()
   {
@@ -470,16 +542,13 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
 
   public function get_chaeschtlizettel(WP_REST_Request $request)
   {
-
-    $stufen_id = $request->get_param('id');
-    $chaeschtlizettel_plugin = new Chaeschtlizettel_Plugin();
-
     global $wpdb;
-    $chaeschtli_table_name = $chaeschtlizettel_plugin->prefixTableName('chaeschtlizettel');
-    $stufen_table_name = $chaeschtlizettel_plugin->prefixTableName('stufen');
+    $stufen_id = $request->get_param('id');
+    $chaeschtli_table_name = $this->table('chaeschtlizettel');
+    $stufen_table_name = $this->table('stufen');
     $sql_stmt = "SELECT c.*, s.email FROM $chaeschtli_table_name c INNER JOIN $stufen_table_name s ON c.stufen_id = s.stufen_id WHERE c.stufen_id = %d";
     $sql = $wpdb->prepare($sql_stmt, $stufen_id);
-    $timezone = new DateTimeZone(get_option('timezone_string'));
+    $timezone = wp_timezone();
     $result = $wpdb->get_results($sql);
     if (empty($result)) {
       return new WP_Error('chaeschtlizettel_not_found', 'Chaeschtlizettel not found', array('status' => 404));
@@ -496,21 +565,5 @@ class Chaeschtlizettel_REST_Server extends WP_REST_Controller
     );
 
     return $chaeschtli;
-  }
-
-  private function sortBy($field, &$array, $direction = 'asc')
-  {
-    usort($array, function ($a, $b) use ($field, $direction) {
-      $a = $a[$field];
-      $b = $b[$field];
-
-      if ($a == $b)
-        return 0;
-
-      $direction = strtolower(trim($direction));
-
-      return ($a < $b ? -1 : 1) * ($direction == 'desc' ? -1 : 1);
-    });
-    return true;
   }
 }

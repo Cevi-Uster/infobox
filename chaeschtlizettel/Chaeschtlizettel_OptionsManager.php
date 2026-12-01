@@ -270,10 +270,11 @@ class Chaeschtlizettel_OptionsManager {
         $optionMetaData = $this->getOptionMetaData();
 
         // Save Posted Options
-        if ($optionMetaData != null) {
+        if ($optionMetaData != null && isset($_POST['chaeschtlizettel_options_nonce'])) {
+            check_admin_referer('chaeschtlizettel_save_options', 'chaeschtlizettel_options_nonce');
             foreach ($optionMetaData as $aOptionKey => $aOptionMeta) {
                 if (isset($_POST[$aOptionKey])) {
-                    $this->updateOption($aOptionKey, $_POST[$aOptionKey]);
+                    $this->updateOption($aOptionKey, sanitize_text_field(wp_unslash($_POST[$aOptionKey])));
                 }
             }
         }
@@ -313,6 +314,7 @@ class Chaeschtlizettel_OptionsManager {
 
             <form method="post" action="">
             <?php settings_fields($settingsGroup); ?>
+            <?php wp_nonce_field('chaeschtlizettel_save_options', 'chaeschtlizettel_options_nonce'); ?>
                 <style type="text/css">
                     table.plugin-options-table {width: 100%; padding: 0;}
                     table.plugin-options-table tr:nth-child(even) {background: #f9f9f9}
@@ -329,7 +331,7 @@ class Chaeschtlizettel_OptionsManager {
                         $displayText = is_array($aOptionMeta) ? $aOptionMeta[0] : $aOptionMeta;
                         ?>
                             <tr valign="top">
-                                <th scope="row"><p><label for="<?php echo $aOptionKey ?>"><?php echo $displayText ?></label></p></th>
+                                <th scope="row"><p><label for="<?php echo esc_attr($aOptionKey) ?>"><?php echo esc_html($displayText) ?></label></p></th>
                                 <td>
                                 <?php $this->createFormControl($aOptionKey, $aOptionMeta, $this->getOption($aOptionKey)); ?>
                                 </td>
@@ -360,12 +362,12 @@ class Chaeschtlizettel_OptionsManager {
         if (is_array($aOptionMeta) && count($aOptionMeta) >= 2) { // Drop-down list
             $choices = array_slice($aOptionMeta, 1);
             ?>
-            <p><select name="<?php echo $aOptionKey ?>" id="<?php echo $aOptionKey ?>">
+            <p><select name="<?php echo esc_attr($aOptionKey) ?>" id="<?php echo esc_attr($aOptionKey) ?>">
             <?php
                             foreach ($choices as $aChoice) {
                 $selected = ($aChoice == $savedOptionValue) ? 'selected' : '';
                 ?>
-                    <option value="<?php echo $aChoice ?>" <?php echo $selected ?>><?php echo $this->getOptionValueI18nString($aChoice) ?></option>
+                    <option value="<?php echo esc_attr($aChoice) ?>" <?php echo $selected ?>><?php echo esc_html($this->getOptionValueI18nString($aChoice)) ?></option>
                 <?php
             }
             ?>
@@ -375,7 +377,7 @@ class Chaeschtlizettel_OptionsManager {
         }
         else { // Simple input field
             ?>
-            <p><input type="text" name="<?php echo $aOptionKey ?>" id="<?php echo $aOptionKey ?>"
+            <p><input type="text" name="<?php echo esc_attr($aOptionKey) ?>" id="<?php echo esc_attr($aOptionKey) ?>"
                       value="<?php echo esc_attr($savedOptionValue) ?>" size="50"/></p>
             <?php
 
