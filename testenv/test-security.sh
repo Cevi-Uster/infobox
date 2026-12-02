@@ -150,16 +150,17 @@ contains "Settings: Options-Formular hat Nonce" "$SET" "chaeschtlizettel_options
 DASH=$(curl -s -b "$ADMIN" "$WP/wp-admin/index.php")
 lacks "Dashboard: kein serializejson" "$DASH" 'jquery.serializejson.min.js'
 contains "Dashboard: Widget-Skript geladen" "$DASH" 'js/chaeschtlizettel.js'
-HOME=$(curl -s "$WP/")
-lacks "Frontend: kein serializejson" "$HOME" 'jquery.serializejson.min.js'
-contains "Frontend: Plugin-CSS geladen" "$HOME" 'chaeschtlizettel/css/chaeschtlizettel.css'
+FRONT=$(curl -s "$WP/")
+lacks "Frontend: kein serializejson" "$FRONT" 'jquery.serializejson.min.js'
+contains "Frontend: Plugin-CSS geladen" "$FRONT" 'chaeschtlizettel/css/chaeschtlizettel.css'
 
 echo "== 7. CF7-Guard: Umgehungsversuche =="
 guard() {
   curl -s -X DELETE "$MAIL/api/v1/messages" >/dev/null
-  st=$(curl -s -X POST "$FORM" -F _wpcf7=1510 -F _wpcf7_unit_tag=wpcf7-f1510-p286-o2 \
+  resp=$(curl -s -X POST "$FORM" -F _wpcf7=1510 -F _wpcf7_unit_tag=wpcf7-f1510-p286-o2 \
     --form-string "$1" -F your-name=Test -F your-email=t@example.test \
-    -F your-subject=Abmeldung -F your-message=hi -F acceptance=true | json 'd["status"]')
+    -F your-subject=Abmeldung -F your-message=hi -F acceptance=true)
+  st=$(printf '%s' "$resp" | json 'd["status"]' 2>/dev/null) || { echo "Antwort kein JSON: $(printf '%s' "$resp" | head -c 300)"; st=""; }
   to=$(curl -s "$MAIL/api/v1/messages" | json '",".join(sorted(t["Address"] for m in d["messages"] for t in m["To"]))')
   check "Guard $2 -> $3" "$st/$to" "mail_sent/$3"
 }
