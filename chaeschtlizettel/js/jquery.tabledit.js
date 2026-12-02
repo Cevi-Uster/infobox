@@ -20,6 +20,13 @@ if (typeof jQuery === 'undefined') {
 (function($) {
     'use strict';
 
+    // HTML-escape (Zellinhalte werden per .text() gelesen und per .html() neu gesetzt)
+    function esc(value) {
+        return String(value === undefined || value === null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     $.fn.Tabledit = function(options) {
         if (!this.is('table')) {
             throw new Error('Tabledit only works when applied to a table.');
@@ -100,8 +107,8 @@ if (typeof jQuery === 'undefined') {
 
                     $td.each(function() {
                         // Create hidden input with row identifier.
-                        var span = '<span class="tabledit-span tabledit-identifier">' + $(this).text() + '</span>';
-                        var input = '<input class="tabledit-input tabledit-identifier" type="hidden" name="' + settings.columns.identifier[1] + '" value="' + $(this).text() + '" disabled>';
+                        var span = '<span class="tabledit-span tabledit-identifier">' + esc($(this).text()) + '</span>';
+                        var input = '<input class="tabledit-input tabledit-identifier" type="hidden" name="' + esc(settings.columns.identifier[1]) + '" value="' + esc($(this).text()) + '" disabled>';
 
                         // Add elements to table cell.
                         $(this).html(span + input);
@@ -124,19 +131,19 @@ if (typeof jQuery === 'undefined') {
                             }
 
                             // Create span element.
-                            var span = '<span class="tabledit-span">' + text + '</span>';
+                            var span = '<span class="tabledit-span">' + esc(text) + '</span>';
 
                             // Check if exists the third parameter of editable array.
                             if (typeof settings.columns.editable[i][2] !== 'undefined') {
                                 // Create select element.
-                                var input = '<select class="tabledit-input ' + settings.inputClass + '" name="' + settings.columns.editable[i][1] + '" style="display: none;" disabled>';
+                                var input = '<select class="tabledit-input ' + settings.inputClass + '" name="' + esc(settings.columns.editable[i][1]) + '" style="display: none;" disabled>';
 
                                 // Create options for select element.
                                 $.each(jQuery.parseJSON(settings.columns.editable[i][2]), function(index, value) {
                                     if (text === value) {
-                                        input += '<option value="' + index + '" selected>' + value + '</option>';
+                                        input += '<option value="' + esc(index) + '" selected>' + esc(value) + '</option>';
                                     } else {
-                                        input += '<option value="' + index + '">' + value + '</option>';
+                                        input += '<option value="' + esc(index) + '">' + esc(value) + '</option>';
                                     }
                                 });
 
@@ -144,7 +151,7 @@ if (typeof jQuery === 'undefined') {
                                 input += '</select>';
                             } else {
                                 // Create text input element.
-                                var input = '<input class="tabledit-input ' + settings.inputClass + '" type="text" name="' + settings.columns.editable[i][1] + '" value="' + $(this).text() + '" style="display: none;" disabled>';
+                                var input = '<input class="tabledit-input ' + settings.inputClass + '" type="text" name="' + esc(settings.columns.editable[i][1]) + '" value="' + esc($(this).text()) + '" style="display: none;" disabled>';
                             }
 
                             // Add elements and class "view" to table cell.

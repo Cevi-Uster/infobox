@@ -45,3 +45,10 @@ rest_status() {
     curl -s -o /dev/null -w '%{http_code}' -b "$1" -H "X-WP-Nonce: $2" -H 'Content-Type: application/json' -X "$3" "$4"
   fi
 }
+
+# known_gap NAME ACTUAL EXPECTED: erwarteter Fehlschlag (xfail) fuer bekannte, noch nicht behobene Luecken.
+# Weicht ACTUAL von EXPECTED ab -> "xfail" (kein Fehler). Stimmt es ueberein, ist die Luecke geschlossen:
+# der Test schlaegt fehl und muss auf check/contains/lacks umgestellt werden (XPASS).
+known_gap() {
+  if [ "$2" = "$3" ]; then nok "XPASS - $1: behoben, bitte auf check umstellen"; else echo "xfail - $1 (aktuell '$2', erwartet '$3')"; fi
+}

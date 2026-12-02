@@ -33,7 +33,7 @@ function chaeschtli_guard_destination_email($posted_data)
     return $posted_data;
   }
 
-  $destination = isset($posted_data['destination-email']) ? trim((string) $posted_data['destination-email']) : '';
+  $destination = isset($posted_data['destination-email']) && is_scalar($posted_data['destination-email']) ? trim((string) $posted_data['destination-email']) : '';
   if ($destination === '' || !is_email($destination) || !chaeschtli_is_known_stufen_email($destination)) {
     $posted_data['destination-email'] = get_option('admin_email');
   }
